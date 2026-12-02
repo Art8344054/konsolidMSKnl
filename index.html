@@ -276,7 +276,7 @@
 				if (rateShown) return;
 				try {
 					const rate = await getRate();
-					out1.textContent = `По состоянию на: ${todayStr()} /n ${rate.toFixed(4)} `;
+					out1.textContent = `По состоянию на: ${todayStr()}  ${rate.toFixed(4)} `;
 					rateShown = true;
 				} catch {
 					out1.textContent = 'курс недоступен';
