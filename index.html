@@ -4,7 +4,7 @@
 <head>
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
-	<title>Калькулятор FLEX</title>
+	<title>Калькулятор FLEX МСК консолидация и Голландия</title>
 	<style>
 		.gradient-button {
 			background: linear-gradient(45deg, #ff6b6b, #f7e86b);
@@ -91,10 +91,11 @@
 		<div class="out">
 			<p> Курс Центрального Банка</p>
 			<p class="out1"></p>
-			<p>руб. за 1 долллар </p>
+			<!-- <p>руб. за 1 долллар </p> -->
 		</div>
 		<div class="perevodBrokeru">
 			<h2>Перевод брокеру через FLEX</h2>
+			<p>Курс принимающего банка + 6,5% + 30$ swift</p>
 			<h3>Введите сумму в долларах, которую нужно перевести брокеру:</h3> <input type="number" min="1"
 				max="10000000" step="1" id="input" name="name" required size="6">
 			<h3>Итого брокеру нужно перевести рублей:</h3>
@@ -102,11 +103,15 @@
 		</div>
 		<div class="transport">
 			<h2>Оплата за транспорт</h2>
+			<p class="out31">Курс ЦБ + 4%</p>
 			<h3>Введите сумму в долларах:</h3> <input type="number" min="1" max="10000000" step="1" id="input2"
 				name="name" required size="6">
 			<h3>Итого транспортной нужно перевести рублей:</h3>
 			<div class="out3">0.00</div> <button id="btn2" class="gradient-button">Рассчитать</button>
 		</div>
+
+
+
 		<div class="transport">
 			<h2>Расчет стоимости доставки Эквадорского цветка в консолидации FLEX</h2>
 			<p>Тариф 7,95$ за кг + 10$ авианакладная</p>
@@ -177,7 +182,7 @@
 			</div>
 			<div id="nl" class="nl">
 				<div>
-					<p class="box">P100 (Хризантема 160 шт)</p>
+					<p class="box">P100 (Хризантема 80 шт)</p>
 				</div>
 				<div>
 					<p class="umestitisy">39</p>
@@ -212,7 +217,8 @@
 				</div>
 			</div>
 			<h3>Итого начисленно за транспорт в ДОЛЛАРАХ</h3>
-			<div class="out5">0.00</div> <button id="btn5" class="gradient-button">Рассчитать</button>
+			<div class="out5">0.00</div>
+			<button id="btn5" class="gradient-button">Рассчитать</button>
 		</div>
 	</div>
 
@@ -223,6 +229,7 @@
 			const out1 = document.querySelector('.out1');
 			const out2 = document.querySelector('.out2');
 			const out3 = document.querySelector('.out3');
+			const out31 = document.querySelector('.out31');
 			const out4 = document.querySelector('.out4');
 			const out5 = document.querySelector('.out5');
 			const btn1 = document.querySelector('#btn1');
@@ -276,7 +283,7 @@
 				if (rateShown) return;
 				try {
 					const rate = await getRate();
-					out1.textContent = `По состоянию на: ${todayStr()}  ${rate.toFixed(4)} `;
+					out1.textContent = `${rate.toFixed(4)} руб.  за  1  доллар США на: ${todayStr()}`;
 					rateShown = true;
 				} catch {
 					out1.textContent = 'курс недоступен';
@@ -288,17 +295,30 @@
 				return Math.ceil(x / 10) * 10;
 			}
 
-			// брокер: (курс + 4) * сумма, +6.5%, +30*(курс+4), потом вверх до 10 ₽
+			// брокер:  (сумма, +6.5%, +30) * курс + 4%), потом вверх до 10 ₽
 			function brokerRub(rate, usdAmount) {
-				const base = (rate + 4) * usdAmount;
-				const withFee = base * 1.065 + 30 * (rate + 4);
+				const base = usdAmount * 1.065 + 30;
+				const withFee = base * rate * 1.040;
 				return roundUpTo10(withFee);
 			}
+
+			// брокер: (курс + 4p) * сумма, +6.5%, +30*(курс+4p), потом вверх до 10 ₽
+			// function brokerRub(rate, usdAmount) {
+			// 	const base = (rate + 4) * usdAmount;
+			// 	const withFee = base * 1.065 + 30 * (rate + 4);
+			// 	return roundUpTo10(withFee);
+			// }
 
 			// транспорт: (курс + 4% от курса) * сумма, потом вверх до 10 ₽
 			function transportRub(rate, usdAmount) {
 				const raw = (rate + rate * 0.04) * usdAmount;
 				return roundUpTo10(raw);
+			}
+
+			// транспорт: вычисление 4% от курса
+			function fourProcent(rate) {
+				const fourPr = (rate * 0.04);
+				return fourPr;
 			}
 
 			// Эквадор: 7.95 $/кг + 10 $ — доллары, курс не нужен
@@ -339,7 +359,9 @@
 				if (!Number.isFinite(usd) || usd <= 0) { out3.textContent = 'введите сумму'; return; }
 				try {
 					const rate = await getRate();
-					out3.textContent = transportRub(rate, usd).toFixed(2); showRateOnce();
+					out3.textContent = transportRub(rate, usd).toFixed(2);
+					out31.textContent = `Курс ЦБ + 4% ( т.е. + ${fourProcent(rate).toFixed(2)} руб).`;
+					showRateOnce();
 				} catch { out3.textContent = 'не удалось получить курс'; }
 			});
 
@@ -356,8 +378,7 @@
 			// курс в шапке + дата — один запрос при загрузке страницы
 			showRateOnce();
 		})();
-
+		
 	</script>
 </body>
-
 </html>
