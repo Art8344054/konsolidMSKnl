@@ -94,7 +94,8 @@
 			<!-- <p>руб. за 1 долллар </p> -->
 		</div>
 		<div class="perevodBrokeru">
-			<h2>Перевод брокеру через FLEX</h2>
+			<h2>Перевод поставщику через FLEX</h2>
+			<p>Курс принимающего банка + 6,5% + 30$ swift</p>
 			<h3>Введите сумму в долларах, которую нужно перевести брокеру:</h3> <input type="number" min="1"
 				max="10000000" step="1" id="input" name="name" required size="6">
 			<h3>Итого брокеру нужно перевести рублей:</h3>
@@ -102,6 +103,7 @@
 		</div>
 		<div class="transport">
 			<h2>Оплата за транспорт</h2>
+			<p class="out31">Курс ЦБ + 4%</p>
 			<h3>Введите сумму в долларах:</h3> <input type="number" min="1" max="10000000" step="1" id="input2"
 				name="name" required size="6">
 			<h3>Итого транспортной нужно перевести рублей:</h3>
@@ -111,17 +113,17 @@
 
 
 		<div class="transport">
-			<h2>Расчет стоимости доставки Эквадорского цветка в консолидации FLEX</h2>
+			<h2>Расчет стоимости доставки цветка из Эквадора в консолидации FLEX</h2>
 			<p>Тариф 7,95$ за кг + 10$ авианакладная</p>
 			<div>
-				<h3>Введите количество КГ цветов</h3> <input type="number" min="1" max="10000000" step="1" id="input3"
-					name="name" required size="6">
+				<h3>Введите объемный вес в кг</h3>
+				<input type="number" min="1" max="10000000" step="1" id="input3" name="name" required size="6">
 			</div>
 			<h3>Итого начисленно за транспорт в ДОЛЛАРАХ</h3>
 			<div class="out4">0.00</div> <button id="btn3" class="gradient-button">Рассчитать</button>
 		</div>
 		<div class="transport">
-			<h2>Расчет стоимости доставки Голландског цветка</h2>
+			<h2>Расчет стоимости доставки цветка из Голландии</h2>
 			<h3>Тариф 1850$ за паллет</h3>
 			<div id="nlFirst">
 				<div class="rotate">
@@ -180,7 +182,7 @@
 			</div>
 			<div id="nl" class="nl">
 				<div>
-					<p class="box">P100 (Хризантема 80 шт)</p>
+					<p class="box">P100 (Хризантема 80-120 шт)</p>
 				</div>
 				<div>
 					<p class="umestitisy">39</p>
@@ -192,7 +194,7 @@
 			</div>
 			<div id="nl" class="nl">
 				<div>
-					<p class="box">LV14 (Хиперкиум, Гортензия, Пионы)</p>
+					<p class="box">LV15 (Хиперкиум, Гортензия, Пионы)</p>
 				</div>
 				<div>
 					<p class="umestitisy">30</p>
@@ -214,7 +216,7 @@
 					<div class="out6"></div>
 				</div>
 			</div>
-			<h3>Итого начисленно за транспорт в ДОЛЛАРАХ</h3>
+			<h3>Итого начислено за транспорт в ДОЛЛАРАХ</h3>
 			<div class="out5">0.00</div>
 			<button id="btn5" class="gradient-button">Рассчитать</button>
 		</div>
@@ -227,6 +229,7 @@
 			const out1 = document.querySelector('.out1');
 			const out2 = document.querySelector('.out2');
 			const out3 = document.querySelector('.out3');
+			const out31 = document.querySelector('.out31');
 			const out4 = document.querySelector('.out4');
 			const out5 = document.querySelector('.out5');
 			const btn1 = document.querySelector('#btn1');
@@ -238,71 +241,96 @@
 			const inp3 = document.querySelector('#input3');
 			const nlBoxes = document.querySelectorAll('.nl');
 
-			// ---------- курс: один запрос в день, дальше из кэша ----------
+			// ---------- курс: один запрос в день, дальше из кэша ---------- 
 			let cachedRate = null;
 			let cachedDate = null;
-			let ratePromise = null;
-
-			// сегодняшняя дата строкой "дд.мм.гггг"
+			let ratePromise = null; // сегодняшняя дата строкой "дд.мм.гггг" (по часам клиента, запасной вариант) 
 			function todayStr() {
-				const d = new Date();
-				const dd = String(d.getDate()).padStart(2, '0');
+				const d = new Date(); const dd = String(d.getDate()).padStart(2, '0');
 				const mm = String(d.getMonth() + 1).padStart(2, '0');
 				const yyyy = d.getFullYear();
 				return `${dd}.${mm}.${yyyy}`;
 			}
 
+			// дата из ответа ЦБ: data.Date — "YYYY-MM-DD" (дата, на которую установлен курс) 
+			function cbrDateStr(data) {
+				const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(data?.Date ?? '');
+				if (!m) return null; return `${m[3]}.${m[2]}.${m[1]}`; // "03.12.2026" 
+			}
+
+			// какую дату показывать в шапке: 
+			// — если курс на сайте ЦБ стоит на сегодня (03.12) — показываем сегодняшнюю дату 03.12.2026; 
+			// — если курс уже сменился на завтра (04.12), но до 24:00 текущего дня — всё равно показываем 03.12.2026;
+			// — после 00:00 — показываем дату, которая стоит на сайте ЦБ (04.12.2026). 
+			// Дата курса берётся из ответа ЦБ, а не из часов клиента. 
+			function headerDateStr(cbrDate) {
+				if (!cbrDate) return todayStr();
+				// ЦБ не ответил — локальная дата 
+				const today = todayStr();
+				// реальная "сегодня" по часам клиента 
+				// курс на сайте стоит на сегодня или на более раннюю дату (выходные) → его дата 
+				if (cbrDate <= today) return cbrDate;
+				// курс на сайте стоит на БУДУЩУЮ дату (завтра) → до 24:00 показываем сегодняшнюю дату 
+				return today;
+			}
 			async function getRate() {
-				const today = todayStr(); if (cachedRate !== null && cachedDate === today) return cachedRate; // тот же день — в сеть не идём 
-				if (!ratePromise) { // первый запрос за день ratePromise = 
-					fetch('https://www.cbr-xml-daily.ru/daily_json.js')
-						.then(res => {
-							if (!res.ok) throw new Error(`HTTP ${res.status}`);
-							return res.json();
-						})
-						.then(data => {
-							const usd = data.Valute?.USD;
-							if (!usd) throw new Error('USD не найден в ответе');
-							cachedRate = usd.Value;	 // число 
-							cachedDate = today; // привязываем к сегодняшней дате 
-							return cachedRate;
-						})
-						.catch(err => {
-							ratePromise = null; // сбрасываем — можно повторить 
-							throw err;
-						});
+				// курс уже получен — из кэша (дата курса не важна для кэша, курс один на день) 
+				if (cachedRate !== null) return cachedRate; if (!ratePromise) {
+					ratePromise = fetch('https://www.cbr-xml-daily.ru/daily_json.js').then(res => { if (!res.ok) throw new Error(`HTTP ${res.status}`); return res.json(); }).then(data => {
+						const usd = data.Valute?.USD; if (!usd) throw new Error('USD не найден в ответе'); cachedRate = usd.Value;
+						// курс 
+						cachedDate = cbrDateStr(data); // дата КУРСА из ответа ЦБ 
+						return cachedRate;
+					})
+						.catch(err => { ratePromise = null; cachedRate = null; cachedDate = null; throw err; });
 				}
 				return ratePromise;
 			}
-
-			// курс в шапке + строка "По состоянию на: дд.мм.гггг" — один раз, при первой удаче
-			let rateShown = false; async function showRateOnce() {
+			// курс в шапке + дата — один раз, при первой удаче
+			let rateShown = false;
+			async function showRateOnce() {
 				if (rateShown) return;
 				try {
 					const rate = await getRate();
-					out1.textContent = `${rate.toFixed(4)} руб.  за  1  доллар США на: ${todayStr()}`;
+					const shownDate = headerDateStr(cachedDate);
+					out1.textContent = `${rate.toFixed(4)} руб. за 1 доллар США на: ${shownDate}`;
 					rateShown = true;
-				} catch {
+				}
+				catch {
 					out1.textContent = 'курс недоступен';
 				}
 			}
+
 			// ---------- чистые функции расчёта (без DOM, без сети) ----------
 			// округление вверх до 10 ₽ — как у вас было
 			function roundUpTo10(x) {
 				return Math.ceil(x / 10) * 10;
 			}
 
-			// брокер: (курс + 4) * сумма, +6.5%, +30*(курс+4), потом вверх до 10 ₽
+			// брокер:  (сумма +6.5%, +30) * курс + 3,5%), потом вверх до 10 ₽
 			function brokerRub(rate, usdAmount) {
-				const base = (rate + 4) * usdAmount;
-				const withFee = base * 1.065 + 30 * (rate + 4);
+				const base = (usdAmount + 30) / 0.935;
+				const withFee = base * rate * 1.035;
 				return roundUpTo10(withFee);
 			}
+
+			// брокер: (курс + 4p) * сумма, +6.5%, +30*(курс+4p), потом вверх до 10 ₽
+			// function brokerRub(rate, usdAmount) {
+			// 	const base = (rate + 4) * usdAmount;
+			// 	const withFee = base * 1.065 + 30 * (rate + 4);
+			// 	return roundUpTo10(withFee);
+			// }
 
 			// транспорт: (курс + 4% от курса) * сумма, потом вверх до 10 ₽
 			function transportRub(rate, usdAmount) {
 				const raw = (rate + rate * 0.04) * usdAmount;
 				return roundUpTo10(raw);
+			}
+
+			// транспорт: вычисление 4% от курса
+			function fourProcent(rate) {
+				const fourPr = (rate * 0.04);
+				return fourPr;
 			}
 
 			// Эквадор: 7.95 $/кг + 10 $ — доллары, курс не нужен
@@ -343,7 +371,9 @@
 				if (!Number.isFinite(usd) || usd <= 0) { out3.textContent = 'введите сумму'; return; }
 				try {
 					const rate = await getRate();
-					out3.textContent = transportRub(rate, usd).toFixed(2); showRateOnce();
+					out3.textContent = transportRub(rate, usd).toFixed(2);
+					out31.textContent = `Курс ЦБ + 4% ( т.е. + ${fourProcent(rate).toFixed(2)} руб).`;
+					showRateOnce();
 				} catch { out3.textContent = 'не удалось получить курс'; }
 			});
 
